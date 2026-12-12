@@ -38,7 +38,7 @@
   #map { flex: 1; }
 
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; z-index: 1000; }
-  .overlay .card { background: #16213e; border-radius: 14px; padding: 26px; width: 480px; max-width: 92vw; max-height: 85vh; overflow-y: auto; }
+  .overlay .card { background: #16213e; border-radius: 14px; padding: 26px; width: 520px; max-width: 92vw; max-height: 85vh; overflow-y: auto; }
   .overlay h2 { color: #ffd700; margin-bottom: 12px; }
   .overlay table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
   .overlay td, .overlay th { padding: 7px 8px; text-align: left; border-bottom: 1px solid #333; font-size: 14px; }
@@ -50,7 +50,7 @@
 
 <div id="setup">
   <h1>🇩🇪 Deutschland-Guessr</h1>
-  <p class="sub">Wo in Deutschland bist du? Teams raten abwechselnd – je näher, desto mehr Punkte! Tipp: In der Street View kannst du dich umsehen und auf den Straßen entlanglaufen, um Hinweise zu finden (Schilder, Gebäude, Geschäfte).</p>
+  <p class="sub">Wo in Deutschland bist du? Jedes Team bekommt jede Runde einen eigenen Ort! Tipp: In der Street View kannst du dich umsehen und auf den Straßen entlanglaufen, um Hinweise zu finden (Schilder, Gebäude, Geschäfte).</p>
   <label for="teamCount">Anzahl der Teams</label>
   <select id="teamCount">
     <option value="2">2 Teams</option>
@@ -125,8 +125,16 @@ const LOCATIONS = [
 ];
 const COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231'];
 
+const TILE_PROVIDERS = [
+  { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', opts: { attribution: 'Tiles &copy; Esri, HERE, Garmin, OpenStreetMap-Mitwirkende', maxZoom: 19 } },
+  { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', opts: { attribution: '&copy; OpenStreetMap-Mitwirkende', maxZoom: 19 } },
+  { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', opts: { attribution: '&copy; OpenStreetMap-Mitwirkende &copy; CARTO', maxZoom: 19, subdomains: 'abcd' } }
+];
+let tileIndex = 0, tileLayer = null, tileErrors = 0;
+
 let teams = [], deck = [], round = 0, roundsTotal = 5, turn = 0, map = null;
-let guessMarker = null, guessLocked = false, actual = null, roundLines = [], actualMarker = null;
+let roundLocs = [], guessMarker = null, guessLocked = false;
+let roundLines = [], actualMarkers = [];
 
 const $ = id => document.getElementById(id);
 
@@ -136,16 +144,18 @@ function haversine(lat1, lng1, lat2, lng2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-const TILE_PROVIDERS = [
-  { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', opts: { attribution: '&copy; OpenStreetMap-Mitwirkende &copy; CARTO', maxZoom: 19, subdomains: 'abcd' } },
-  { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', opts: { attribution: 'Tiles &copy; Esri', maxZoom: 19 } },
-  { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', opts: { attribution: '&copy; OpenStreetMap-Mitwirkende', maxZoom: 19 } }
-];
-let tileIndex = 0, tileLayer = null, tileErrors = 0;
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
 
-function initTileLayer() {
-  tileIndex = 0; tileErrors = 0;
-  addTileProvider();
+function drawLocation() {
+  if (deck.length === 0) deck = shuffle(LOCATIONS);
+  return deck.pop();
 }
 
 function addTileProvider() {
@@ -154,20 +164,11 @@ function addTileProvider() {
   tileLayer = L.tileLayer(p.url, p.opts).addTo(map);
   tileLayer.on('tileerror', () => {
     tileErrors++;
-    if (tileErrors > 8 && tileIndex < TILE_PROVIDERS.length - 1) {
+    if (tileErrors > 3 && tileIndex < TILE_PROVIDERS.length - 1) {
       tileIndex++; tileErrors = 0;
       addTileProvider();
     }
   });
-}
-
-function shuffle(arr) {
-  const a = arr.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
 }
 
 function buildTeamInputs() {
@@ -197,24 +198,33 @@ function startGame() {
   $('game').classList.remove('hidden');
   if (!map) {
     map = L.map('map').setView([51.1, 10.4], 6);
-    initTileLayer();
+    tileIndex = 0; tileErrors = 0;
+    addTileProvider();
     map.on('click', onMapClick);
   }
   setTimeout(() => map.invalidateSize(), 200);
   nextRound();
 }
 
-function nextRound() {
-  round++;
-  if (round > roundsTotal || deck.length === 0) { showFinal(); return; }
-  actual = deck.pop();
-  turn = 0;
-  guessLocked = false;
-  $('svFrame').src = 'https://maps.google.com/maps?q=&layer=c&hl=de&cbll=' + actual.lat + ',' + actual.lng + '&cbp=12,0,0,0,5&output=svembed';
+function clearRoundMarkers() {
   if (guessMarker) { map.removeLayer(guessMarker); guessMarker = null; }
   roundLines.forEach(l => map.removeLayer(l));
   roundLines = [];
-  if (actualMarker) { map.removeLayer(actualMarker); actualMarker = null; }
+  actualMarkers.forEach(m => map.removeLayer(m));
+  actualMarkers = [];
+}
+
+function svUrl(loc) {
+  return 'https://maps.google.com/maps?q=&layer=c&hl=de&cbll=' + loc.lat + ',' + loc.lng + '&cbp=12,0,0,0,5&output=svembed';
+}
+
+function nextRound() {
+  round++;
+  if (round > roundsTotal) { showFinal(); return; }
+  roundLocs = teams.map(() => drawLocation());
+  turn = 0;
+  guessLocked = false;
+  clearRoundMarkers();
   $('roundOverlay').classList.add('hidden');
   $('roundInfo').textContent = 'Runde ' + round + ' von ' + roundsTotal;
   $('result').textContent = '';
@@ -223,6 +233,7 @@ function nextRound() {
 
 function updateTurn() {
   const t = teams[turn];
+  $('svFrame').src = svUrl(roundLocs[turn]);
   $('turnInfo').innerHTML = '<span class="dot" style="background:' + t.color + '"></span> <b>' + t.name + '</b> ist am Zug – klicke auf die Karte!';
   $('guessBtn').disabled = true;
   renderChips();
@@ -238,11 +249,12 @@ function onMapClick(e) {
 
 function submitGuess() {
   if (!guessMarker) return;
+  const actual = roundLocs[turn];
   const pos = guessMarker.getLatLng();
   const dist = haversine(pos.lat, pos.lng, actual.lat, actual.lng);
   const points = Math.max(0, Math.round(5000 * Math.exp(-dist / 900)));
   teams[turn].score += points;
-  teams[turn].guesses.push({ dist: dist, points: points, lat: pos.lat, lng: pos.lng });
+  teams[turn].guesses.push({ dist: dist, points: points, lat: pos.lat, lng: pos.lng, loc: actual.name });
   $('result').innerHTML = '📍 ' + dist.toFixed(1) + ' km entfernt → <b>+' + points + ' Punkte</b>';
   $('guessBtn').disabled = true;
   guessLocked = false;
@@ -254,17 +266,23 @@ function submitGuess() {
 
 function endRound() {
   if (guessMarker) { map.removeLayer(guessMarker); guessMarker = null; }
-  actualMarker = L.marker([actual.lat, actual.lng], { icon: L.divIcon({ className: '', html: '<div style="font-size:26px">⭐</div>', iconSize: [26, 26] }) }).addTo(map);
-  teams.forEach(t => {
+  const bounds = [];
+  teams.forEach((t, i) => {
     const g = t.guesses[t.guesses.length - 1];
-    if (g) roundLines.push(L.polyline([[g.lat, g.lng], [actual.lat, actual.lng]], { color: t.color, weight: 2, dashArray: '6 6' }).addTo(map));
+    const actual = roundLocs[i];
+    actualMarkers.push(L.marker([actual.lat, actual.lng], { icon: L.divIcon({ className: '', html: '<div style="font-size:24px">⭐</div>', iconSize: [24, 24] }) }).addTo(map));
+    if (g) {
+      roundLines.push(L.polyline([[g.lat, g.lng], [actual.lat, actual.lng]], { color: t.color, weight: 2, dashArray: '6 6' }).addTo(map));
+      bounds.push([g.lat, g.lng]);
+    }
+    bounds.push([actual.lat, actual.lng]);
   });
-  map.fitBounds(L.latLngBounds([[actual.lat, actual.lng], ...teams.map(t => [t.guesses[t.guesses.length - 1].lat, t.guesses[t.guesses.length - 1].lng])]).pad(0.3));
-  $('roundTitle').textContent = 'Runde ' + round + ' – Ergebnis: ' + actual.name;
-  let html = '<tr><th>Team</th><th>Entfernung</th><th>Punkte</th><th>Gesamt</th></tr>';
-  teams.forEach(t => {
+  if (bounds.length) map.fitBounds(L.latLngBounds(bounds).pad(0.3));
+  $('roundTitle').textContent = 'Runde ' + round + ' – Ergebnisse';
+  let html = '<tr><th>Team</th><th>Ort</th><th>Entfernung</th><th>Punkte</th><th>Gesamt</th></tr>';
+  teams.forEach((t, i) => {
     const g = t.guesses[t.guesses.length - 1];
-    html += '<tr><td><span class="dot" style="background:' + t.color + '"></span>' + t.name + '</td><td>' + g.dist.toFixed(0) + ' km</td><td>+' + g.points + '</td><td><b>' + t.score + '</b></td></tr>';
+    html += '<tr><td><span class="dot" style="background:' + t.color + '"></span>' + t.name + '</td><td>' + roundLocs[i].name + '</td><td>' + g.dist.toFixed(0) + ' km</td><td>+' + g.points + '</td><td><b>' + t.score + '</b></td></tr>';
   });
   $('roundTable').innerHTML = html;
   $('nextRoundBtn').textContent = round >= roundsTotal ? 'Zum Endergebnis' : 'Nächste Runde';
