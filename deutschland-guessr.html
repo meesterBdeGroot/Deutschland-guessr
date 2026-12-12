@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Deutschland-Guessr</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
+  body { background: #1a1a2e; color: #eee; height: 100vh; overflow: hidden; }
+  .hidden { display: none !important; }
+  button { cursor: pointer; border: none; border-radius: 8px; font-weight: bold; }
+
+  #setup { max-width: 520px; margin: 40px auto; background: #16213e; padding: 28px; border-radius: 14px; }
+  #setup h1 { margin-bottom: 4px; color: #ffd700; }
+  #setup p.sub { color: #aaa; margin-bottom: 18px; font-size: 14px; }
+  #setup label { display: block; margin: 12px 0 4px; font-size: 14px; color: #ccc; }
+  #setup input, #setup select { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid #444; background: #0f3460; color: #eee; font-size: 15px; }
+  #startBtn { width: 100%; margin-top: 20px; padding: 13px; font-size: 17px; background: #e94560; color: #fff; }
+  #startBtn:hover { background: #ff5c78; }
+
+  #game { display: flex; height: 100vh; }
+  #left { width: 46%; display: flex; flex-direction: column; padding: 10px; gap: 10px; }
+  #sv { flex: 1; border-radius: 10px; overflow: hidden; border: 2px solid #333; }
+  #sv iframe { width: 100%; height: 100%; border: 0; }
+  #panel { background: #16213e; border-radius: 10px; padding: 12px 14px; }
+  #roundInfo { font-size: 14px; color: #ffd700; margin-bottom: 6px; }
+  #turnInfo { font-size: 16px; margin-bottom: 8px; }
+  #guessBtn { width: 100%; padding: 11px; font-size: 15px; background: #e94560; color: #fff; }
+  #guessBtn:disabled { background: #555; cursor: not-allowed; }
+  #result { margin-top: 8px; font-size: 15px; min-height: 20px; }
+  #scoreBar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .chip { padding: 4px 10px; border-radius: 20px; font-size: 13px; background: #0f3460; border: 1px solid #444; }
+  .chip.active { outline: 2px solid #ffd700; }
+  #map { flex: 1; }
+
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+  .overlay .card { background: #16213e; border-radius: 14px; padding: 26px; width: 480px; max-width: 92vw; max-height: 85vh; overflow-y: auto; }
+  .overlay h2 { color: #ffd700; margin-bottom: 12px; }
+  .overlay table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+  .overlay td, .overlay th { padding: 7px 8px; text-align: left; border-bottom: 1px solid #333; font-size: 14px; }
+  .overlay .nextBtn { width: 100%; padding: 12px; font-size: 16px; background: #e94560; color: #fff; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; }
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <h1>🇩🇪 Deutschland-Guessr</h1>
+  <p class="sub">Wo in Deutschland bist du? Teams raten abwechselnd – je näher, desto mehr Punkte!</p>
+  <label for="teamCount">Anzahl der Teams</label>
+  <select id="teamCount">
+    <option value="2">2 Teams</option>
+    <option value="3" selected>3 Teams</option>
+    <option value="4">4 Teams</option>
+  </select>
+  <div id="teamNames"></div>
+  <label for="roundCount">Anzahl der Runden</label>
+  <select id="roundCount">
+    <option value="3">3 Runden</option>
+    <option value="5" selected>5 Runden</option>
+    <option value="10">10 Runden</option>
+    <option value="15">15 Runden</option>
+    <option value="20">20 Runden</option>
+  </select>
+  <button id="startBtn">Spiel starten</button>
+</div>
+
+<div id="game" class="hidden">
+  <div id="left">
+    <div id="sv"><iframe id="svFrame" allowfullscreen></iframe></div>
+    <div id="panel">
+      <div id="roundInfo"></div>
+      <div id="turnInfo"></div>
+      <button id="guessBtn" disabled>Raten!</button>
+      <div id="result"></div>
+      <div id="scoreBar"></div>
+    </div>
+  </div>
+  <div id="map"></div>
+</div>
+
+<div id="roundOverlay" class="overlay hidden">
+  <div class="card">
+    <h2 id="roundTitle"></h2>
+    <table id="roundTable"></table>
+    <button class="nextBtn" id="nextRoundBtn"></button>
+  </div>
+</div>
+
+<div id="finalOverlay" class="overlay hidden">
+  <div class="card">
+    <h2>🏆 Endergebnis</h2>
+    <table id="finalTable"></table>
+    <button class="nextBtn" id="restartBtn">Neues Spiel</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const LOCATIONS = [
+  { name: 'Brandenburger Tor, Berlin', lat: 52.5163, lng: 13.3777 },
+  { name: 'Kölner Dom', lat: 50.9413, lng: 6.9583 },
+  { name: 'Schloss Neuschwanstein', lat: 47.5576, lng: 10.7498 },
+  { name: 'Heidelberger Schloss', lat: 49.4129, lng: 8.7153 },
+  { name: 'Marienplatz, München', lat: 48.1374, lng: 11.5755 },
+  { name: 'Speicherstadt, Hamburg', lat: 53.5433, lng: 9.9989 },
+  { name: 'Rothenburg ob der Tauber', lat: 49.3771, lng: 10.1795 },
+  { name: 'Frauenkirche, Dresden', lat: 51.0525, lng: 13.7413 },
+  { name: 'Triberger Wasserfälle, Schwarzwald', lat: 48.1303, lng: 8.0826 },
+  { name: 'Zugspitze', lat: 47.4210, lng: 10.9856 },
+  { name: 'Loreley am Rhein', lat: 50.1164, lng: 7.6530 },
+  { name: 'Schloss Sanssouci, Potsdam', lat: 52.4009, lng: 13.0395 },
+  { name: 'Nürburgring', lat: 50.3356, lng: 6.9475 },
+  { name: 'Rathaus Bremen', lat: 53.0793, lng: 8.8017 },
+  { name: 'Oktoberfest, München', lat: 48.1312, lng: 11.5468 },
+  { name: 'Kampen, Sylt', lat: 54.9567, lng: 8.3369 },
+  { name: 'Brocken, Harz', lat: 51.7993, lng: 10.6169 },
+  { name: 'Bacharach am Rhein', lat: 50.0574, lng: 7.7650 },
+  { name: 'Völkerschlachtdenkmal, Leipzig', lat: 51.3118, lng: 12.4089 },
+  { name: 'Herrenhäuser Gärten, Hannover', lat: 52.3717, lng: 9.7356 }
+];
+const COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231'];
+
+let teams = [], deck = [], round = 0, roundsTotal = 5, turn = 0, map = null;
+let guessMarker = null, guessLocked = false, actual = null, roundLines = [], actualMarker = null;
+
+const $ = id => document.getElementById(id);
+
+function haversine(lat1, lng1, lat2, lng2) {
+  const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function buildTeamInputs() {
+  const n = parseInt($('teamCount').value), wrap = $('teamNames');
+  wrap.innerHTML = '';
+  const defaultNames = ['Team 1', 'Team 2', 'Team 3', 'Team 4'];
+  for (let i = 0; i < n; i++) {
+    const label = document.createElement('label');
+    label.textContent = 'Name ' + defaultNames[i];
+    const input = document.createElement('input');
+    input.type = 'text'; input.value = defaultNames[i]; input.maxLength = 20; input.id = 'team' + i;
+    wrap.appendChild(label); wrap.appendChild(input);
+  }
+}
+
+function startGame() {
+  const n = parseInt($('teamCount').value);
+  teams = [];
+  for (let i = 0; i < n; i++) {
+    teams.push({ name: $('team' + i).value.trim() || ('Team ' + (i + 1)), color: COLORS[i], score: 0, guesses: [] });
+  }
+  roundsTotal = parseInt($('roundCount').value);
+  deck = shuffle(LOCATIONS);
+  round = 0;
+  $('setup').classList.add('hidden');
+  $('finalOverlay').classList.add('hidden');
+  $('game').classList.remove('hidden');
+  if (!map) {
+    map = L.map('map').setView([51.1, 10.4], 6);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap-Mitwirkende', maxZoom: 18
+    }).addTo(map);
+    map.on('click', onMapClick);
+  }
+  setTimeout(() => map.invalidateSize(), 200);
+  nextRound();
+}
+
+function nextRound() {
+  round++;
+  if (round > roundsTotal || deck.length === 0) { showFinal(); return; }
+  actual = deck.pop();
+  turn = 0;
+  guessLocked = false;
+  $('svFrame').src = 'https://maps.google.com/maps?q=&layer=c&cbll=' + actual.lat + ',' + actual.lng + '&cbp=12,0,0,0,0&output=svembed';
+  if (guessMarker) { map.removeLayer(guessMarker); guessMarker = null; }
+  roundLines.forEach(l => map.removeLayer(l));
+  roundLines = [];
+  if (actualMarker) { map.removeLayer(actualMarker); actualMarker = null; }
+  $('roundOverlay').classList.add('hidden');
+  $('roundInfo').textContent = 'Runde ' + round + ' von ' + roundsTotal;
+  $('result').textContent = '';
+  updateTurn();
+}
+
+function updateTurn() {
+  const t = teams[turn];
+  $('turnInfo').innerHTML = '<span class="dot" style="background:' + t.color + '"></span> <b>' + t.name + '</b> ist am Zug – klicke auf die Karte!';
+  $('guessBtn').disabled = true;
+  renderChips();
+}
+
+function onMapClick(e) {
+  if (guessLocked) return;
+  guessLocked = true;
+  if (guessMarker) map.removeLayer(guessMarker);
+  guessMarker = L.marker(e.latlng, { icon: L.divIcon({ className: '', html: '<div style="width:16px;height:16px;border-radius:50%;background:' + teams[turn].color + ';border:3px solid #fff;box-shadow:0 0 4px #000"></div>', iconSize: [16, 16] }) }).addTo(map);
+  $('guessBtn').disabled = false;
+}
+
+function submitGuess() {
+  if (!guessMarker) return;
+  const pos = guessMarker.getLatLng();
+  const dist = haversine(pos.lat, pos.lng, actual.lat, actual.lng);
+  const points = Math.max(0, Math.round(5000 * Math.exp(-dist / 900)));
+  teams[turn].score += points;
+  teams[turn].guesses.push({ dist: dist, points: points, lat: pos.lat, lng: pos.lng });
+  $('result').innerHTML = '📍 ' + dist.toFixed(1) + ' km entfernt → <b>+' + points + ' Punkte</b>';
+  $('guessBtn').disabled = true;
+  guessLocked = false;
+  renderChips();
+  turn++;
+  if (turn >= teams.length) { setTimeout(endRound, 900); }
+  else { setTimeout(() => { if (guessMarker) { map.removeLayer(guessMarker); guessMarker = null; } updateTurn(); }, 900); }
+}
+
+function endRound() {
+  if (guessMarker) { map.removeLayer(guessMarker); guessMarker = null; }
+  actualMarker = L.marker([actual.lat, actual.lng], { icon: L.divIcon({ className: '', html: '<div style="font-size:26px">⭐</div>', iconSize: [26, 26] }) }).addTo(map);
+  teams.forEach(t => {
+    const g = t.guesses[t.guesses.length - 1];
+    if (g) roundLines.push(L.polyline([[g.lat, g.lng], [actual.lat, actual.lng]], { color: t.color, weight: 2, dashArray: '6 6' }).addTo(map));
+  });
+  map.fitBounds(L.latLngBounds([[actual.lat, actual.lng], ...teams.map(t => [t.guesses[t.guesses.length - 1].lat, t.guesses[t.guesses.length - 1].lng])]).pad(0.3));
+  $('roundTitle').textContent = 'Runde ' + round + ' – Ergebnis: ' + actual.name;
+  let html = '<tr><th>Team</th><th>Entfernung</th><th>Punkte</th><th>Gesamt</th></tr>';
+  teams.forEach(t => {
+    const g = t.guesses[t.guesses.length - 1];
+    html += '<tr><td><span class="dot" style="background:' + t.color + '"></span>' + t.name + '</td><td>' + g.dist.toFixed(0) + ' km</td><td>+' + g.points + '</td><td><b>' + t.score + '</b></td></tr>';
+  });
+  $('roundTable').innerHTML = html;
+  $('nextRoundBtn').textContent = round >= roundsTotal ? 'Zum Endergebnis' : 'Nächste Runde';
+  $('roundOverlay').classList.remove('hidden');
+}
+
+function showFinal() {
+  const sorted = teams.slice().sort((a, b) => b.score - a.score);
+  let html = '<tr><th>Platz</th><th>Team</th><th>Punkte</th></tr>';
+  const medals = ['🥇', '🥈', '🥉', '4.'];
+  sorted.forEach((t, i) => {
+    html += '<tr><td>' + medals[i] + '</td><td><span class="dot" style="background:' + t.color + '"></span>' + t.name + '</td><td><b>' + t.score + '</b></td></tr>';
+  });
+  $('finalTable').innerHTML = html;
+  $('finalOverlay').classList.remove('hidden');
+}
+
+function renderChips() {
+  $('scoreBar').innerHTML = teams.map((t, i) =>
+    '<span class="chip' + (i === turn && round <= roundsTotal ? ' active' : '') + '"><span class="dot" style="background:' + t.color + '"></span>' + t.name + ': ' + t.score + '</span>'
+  ).join('');
+}
+
+$('teamCount').addEventListener('change', buildTeamInputs);
+$('startBtn').addEventListener('click', startGame);
+$('guessBtn').addEventListener('click', submitGuess);
+$('nextRoundBtn').addEventListener('click', nextRound);
+$('restartBtn').addEventListener('click', () => location.reload());
+buildTeamInputs();
+</script>
+</body>
+</html>
