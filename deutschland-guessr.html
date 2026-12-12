@@ -38,7 +38,7 @@
   #map { flex: 1; }
 
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; z-index: 1000; }
-  .overlay .card { background: #16213e; border-radius: 14px; padding: 26px; width: 480px; max-width: 92vw; max-height: 85vh; overflow-y: auto; }
+  .overlay .card { background: #16213e; border-radius: 14px; padding: 26px; width: 520px; max-width: 92vw; max-height: 85vh; overflow-y: auto; }
   .overlay h2 { color: #ffd700; margin-bottom: 12px; }
   .overlay table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
   .overlay td, .overlay th { padding: 7px 8px; text-align: left; border-bottom: 1px solid #333; font-size: 14px; }
@@ -50,7 +50,7 @@
 
 <div id="setup">
   <h1>🇩🇪 Deutschland-Guessr</h1>
-  <p class="sub">Wo in Deutschland bist du? Teams raten abwechselnd – je näher, desto mehr Punkte! Tipp: In der Street View kannst du dich umsehen und auf den Straßen entlanglaufen, um Hinweise zu finden (Schilder, Gebäude, Geschäfte).</p>
+  <p class="sub">Wo in Deutschland bist du? Jedes Team bekommt jede Runde einen eigenen Ort! Tipp: In der Street View kannst du dich umsehen und auf den Straßen entlanglaufen, um Hinweise zu finden (Schilder, Gebäude, Geschäfte).</p>
   <label for="teamCount">Anzahl der Teams</label>
   <select id="teamCount">
     <option value="2">2 Teams</option>
@@ -76,6 +76,7 @@
       <div id="roundInfo"></div>
       <div id="turnInfo"></div>
       <button id="guessBtn" disabled>Raten!</button>
+      <button id="skipBtn" style="width:100%;margin-top:6px;padding:8px;font-size:13px;background:#0f3460;color:#ccc;border:1px solid #444">🔄 Anderer Ort (Foto statt Street View?)</button>
       <div id="result"></div>
       <div id="scoreBar"></div>
     </div>
@@ -102,31 +103,59 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const LOCATIONS = [
-  { name: 'Unter den Linden / Brandenburger Tor, Berlin', lat: 52.5170, lng: 13.3790 },
+  { name: 'Brandenburger Tor / Unter den Linden, Berlin', lat: 52.5170, lng: 13.3790 },
+  { name: 'Fernsehturm am Alex, Berlin', lat: 52.5208, lng: 13.4094 },
   { name: 'Roncalliplatz am Kölner Dom', lat: 50.9414, lng: 6.9589 },
-  { name: 'Altstadt Füssen (bei Neuschwanstein)', lat: 47.5697, lng: 10.7005 },
+  { name: 'Heumarkt (Karneval), Köln', lat: 50.9347, lng: 6.9570 },
+  { name: 'Aachener Dom', lat: 50.7745, lng: 6.0836 },
+  { name: 'Porta Nigra, Trier', lat: 49.7596, lng: 6.6442 },
+  { name: 'Altstadt Füssen (bij Neuschwanstein)', lat: 47.5697, lng: 10.7005 },
   { name: 'Hauptstraße, Heidelberg', lat: 49.4115, lng: 8.7150 },
   { name: 'Marienplatz, München', lat: 48.1373, lng: 11.5755 },
-  { name: 'Am Sandtorkai, Speicherstadt Hamburg', lat: 53.5425, lng: 9.9990 },
-  { name: 'Marktplatz, Rothenburg ob der Tauber', lat: 49.3769, lng: 10.1796 },
-  { name: 'Neumarkt an der Frauenkirche, Dresden', lat: 51.0522, lng: 13.7410 },
-  { name: 'Hauptstraße, Triberg (Schwarzwald)', lat: 48.1305, lng: 8.0827 },
-  { name: 'Bahnhofstraße, Garmisch-Partenkirchen', lat: 47.4920, lng: 11.0970 },
-  { name: 'Rheinstraße, Sankt Goarshausen (Loreley)', lat: 50.1389, lng: 7.6766 },
-  { name: 'Altstadt Potsdam (nahe Sanssouci)', lat: 52.4031, lng: 13.0380 },
-  { name: 'Markt, Cochem an der Mosel', lat: 50.1427, lng: 7.1670 },
-  { name: 'Marktplatz, Bremen', lat: 53.0756, lng: 8.8072 },
+  { name: 'Viktualienmarkt, München', lat: 48.1354, lng: 11.5763 },
+  { name: 'Allianz Arena, München', lat: 48.2188, lng: 11.6247 },
   { name: 'Theresienwiese (Oktoberfest), München', lat: 48.1312, lng: 11.5468 },
-  { name: 'Promenade, Westerland (Sylt)', lat: 54.9100, lng: 8.3260 },
-  { name: 'Marktplatz, Wernigerode (Harz)', lat: 51.8411, lng: 10.7320 },
+  { name: 'Schlossplatz, Stuttgart', lat: 48.7784, lng: 9.1800 },
+  { name: 'Am Sandtorkai, Speicherstadt Hamburg', lat: 53.5425, lng: 9.9990 },
+  { name: 'Elbphilharmonie Plaza, Hamburg', lat: 53.5413, lng: 9.9882 },
+  { name: 'Marktplatz, Lübeck', lat: 53.8680, lng: 10.6870 },
+  { name: 'Marktplatz, Rothenburg ob der Tauber', lat: 49.3769, lng: 10.1796 },
+  { name: 'Altstadt Dinkelsbühl', lat: 49.0776, lng: 10.3208 },
+  { name: 'Neumarkt an der Frauenkirche, Dresden', lat: 51.0522, lng: 13.7410 },
+  { name: 'Zwinger, Dresden', lat: 51.0528, lng: 13.7347 },
+  { name: 'Hauptstraße, Triberg (Schwarzwald)', lat: 48.1305, lng: 8.0827 },
+  { name: 'Bahnhofstraße, Garmisch-Partenkirchen (Zugspitze)', lat: 47.4920, lng: 11.0970 },
+  { name: 'Rheinstraße, Sankt Goarshausen (Loreley)', lat: 50.1389, lng: 7.6766 },
   { name: 'Marktstraße, Bacharach am Rhein', lat: 50.0574, lng: 7.7650 },
-  { name: 'Innenstadt Leipzig (nahe Nikolaikirche)', lat: 51.3397, lng: 12.3731 },
-  { name: 'Marktstraße, Hannover', lat: 52.3738, lng: 9.7330 }
+  { name: 'Markt, Cochem an der Mosel', lat: 50.1427, lng: 7.1670 },
+  { name: 'Altstadt Potsdam (bij Sanssouci)', lat: 52.4031, lng: 13.0380 },
+  { name: 'Marktplatz, Bremen', lat: 53.0756, lng: 8.8072 },
+  { name: 'Marktstraße, Hannover', lat: 52.3738, lng: 9.7330 },
+  { name: 'Signal Iduna Park, Dortmund', lat: 51.4925, lng: 7.4517 },
+  { name: 'Königsallee, Düsseldorf', lat: 51.2267, lng: 6.7824 },
+  { name: 'Römerberg, Frankfurt', lat: 50.1103, lng: 8.6821 },
+  { name: 'Hauptmarkt, Nürnberg', lat: 49.4520, lng: 11.0767 },
+  { name: 'Münsterplatz, Freiburg', lat: 47.9957, lng: 7.8535 },
+  { name: 'Münsterplatz, Ulm', lat: 48.4011, lng: 9.9876 },
+  { name: 'Domplatz, Mainz', lat: 49.9990, lng: 8.2760 },
+  { name: 'Hafen, Konstanz (Bodensee)', lat: 47.6779, lng: 9.1790 },
+  { name: 'Strandpromenade, Travemünde (Ostsee)', lat: 53.9583, lng: 10.8783 },
+  { name: 'Promenade, Westerland (Sylt, Nordsee)', lat: 54.9100, lng: 8.3260 },
+  { name: 'Marktplatz, Wernigerode (Harz)', lat: 51.8411, lng: 10.7320 },
+  { name: 'Innenstadt Leipzig (Nikolaikirche)', lat: 51.3397, lng: 12.3731 }
 ];
-const COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231'];
+const COLORS = ['#e6194b', '#4363d8', '#f1c40f', '#2ecc71'];
+
+const TILE_PROVIDERS = [
+  { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', opts: { attribution: 'Tiles &copy; Esri, HERE, Garmin, OpenStreetMap-Mitwirkende', maxZoom: 19 } },
+  { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', opts: { attribution: '&copy; OpenStreetMap-Mitwirkende', maxZoom: 19 } },
+  { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', opts: { attribution: '&copy; OpenStreetMap-Mitwirkende &copy; CARTO', maxZoom: 19, subdomains: 'abcd' } }
+];
+let tileIndex = 0, tileLayer = null, tileErrors = 0;
 
 let teams = [], deck = [], round = 0, roundsTotal = 5, turn = 0, map = null;
-let guessMarker = null, guessLocked = false, actual = null, roundLines = [], actualMarker = null;
+let roundLocs = [], guessMarker = null, guessLocked = false;
+let roundLines = [], actualMarkers = [];
 
 const $ = id => document.getElementById(id);
 
@@ -136,16 +165,18 @@ function haversine(lat1, lng1, lat2, lng2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-const TILE_PROVIDERS = [
-  { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', opts: { attribution: '&copy; OpenStreetMap-Mitwirkende &copy; CARTO', maxZoom: 19, subdomains: 'abcd' } },
-  { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', opts: { attribution: 'Tiles &copy; Esri', maxZoom: 19 } },
-  { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', opts: { attribution: '&copy; OpenStreetMap-Mitwirkende', maxZoom: 19 } }
-];
-let tileIndex = 0, tileLayer = null, tileErrors = 0;
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
 
-function initTileLayer() {
-  tileIndex = 0; tileErrors = 0;
-  addTileProvider();
+function drawLocation() {
+  if (deck.length === 0) deck = shuffle(LOCATIONS);
+  return deck.pop();
 }
 
 function addTileProvider() {
@@ -154,20 +185,11 @@ function addTileProvider() {
   tileLayer = L.tileLayer(p.url, p.opts).addTo(map);
   tileLayer.on('tileerror', () => {
     tileErrors++;
-    if (tileErrors > 8 && tileIndex < TILE_PROVIDERS.length - 1) {
+    if (tileErrors > 3 && tileIndex < TILE_PROVIDERS.length - 1) {
       tileIndex++; tileErrors = 0;
       addTileProvider();
     }
   });
-}
-
-function shuffle(arr) {
-  const a = arr.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
 }
 
 function buildTeamInputs() {
@@ -197,24 +219,33 @@ function startGame() {
   $('game').classList.remove('hidden');
   if (!map) {
     map = L.map('map').setView([51.1, 10.4], 6);
-    initTileLayer();
+    tileIndex = 0; tileErrors = 0;
+    addTileProvider();
     map.on('click', onMapClick);
   }
   setTimeout(() => map.invalidateSize(), 200);
   nextRound();
 }
 
-function nextRound() {
-  round++;
-  if (round > roundsTotal || deck.length === 0) { showFinal(); return; }
-  actual = deck.pop();
-  turn = 0;
-  guessLocked = false;
-  $('svFrame').src = 'https://maps.google.com/maps?q=&layer=c&hl=de&cbll=' + actual.lat + ',' + actual.lng + '&cbp=12,0,0,0,5&output=svembed';
+function clearRoundMarkers() {
   if (guessMarker) { map.removeLayer(guessMarker); guessMarker = null; }
   roundLines.forEach(l => map.removeLayer(l));
   roundLines = [];
-  if (actualMarker) { map.removeLayer(actualMarker); actualMarker = null; }
+  actualMarkers.forEach(m => map.removeLayer(m));
+  actualMarkers = [];
+}
+
+function svUrl(loc) {
+  return 'https://maps.google.com/maps?q=&layer=c&hl=de&cbll=' + loc.lat + ',' + loc.lng + '&cbp=12,0,0,0,5&output=svembed';
+}
+
+function nextRound() {
+  round++;
+  if (round > roundsTotal) { showFinal(); return; }
+  roundLocs = teams.map(() => drawLocation());
+  turn = 0;
+  guessLocked = false;
+  if (guessMarker) { map.removeLayer(guessMarker); guessMarker = null; }
   $('roundOverlay').classList.add('hidden');
   $('roundInfo').textContent = 'Runde ' + round + ' von ' + roundsTotal;
   $('result').textContent = '';
@@ -223,6 +254,7 @@ function nextRound() {
 
 function updateTurn() {
   const t = teams[turn];
+  $('svFrame').src = svUrl(roundLocs[turn]);
   $('turnInfo').innerHTML = '<span class="dot" style="background:' + t.color + '"></span> <b>' + t.name + '</b> ist am Zug – klicke auf die Karte!';
   $('guessBtn').disabled = true;
   renderChips();
@@ -232,17 +264,18 @@ function onMapClick(e) {
   if (guessLocked) return;
   guessLocked = true;
   if (guessMarker) map.removeLayer(guessMarker);
-  guessMarker = L.marker(e.latlng, { icon: L.divIcon({ className: '', html: '<div style="width:16px;height:16px;border-radius:50%;background:' + teams[turn].color + ';border:3px solid #fff;box-shadow:0 0 4px #000"></div>', iconSize: [16, 16] }) }).addTo(map);
+  guessMarker = L.marker(e.latlng, { icon: L.divIcon({ className: '', html: '<div style="font-size:28px;color:#e74c3c;text-shadow:0 0 3px #fff,0 0 3px #fff">⚑</div>', iconSize: [28, 28], iconAnchor: [6, 26] }) }).addTo(map);
   $('guessBtn').disabled = false;
 }
 
 function submitGuess() {
   if (!guessMarker) return;
+  const actual = roundLocs[turn];
   const pos = guessMarker.getLatLng();
   const dist = haversine(pos.lat, pos.lng, actual.lat, actual.lng);
   const points = Math.max(0, Math.round(5000 * Math.exp(-dist / 900)));
   teams[turn].score += points;
-  teams[turn].guesses.push({ dist: dist, points: points, lat: pos.lat, lng: pos.lng });
+  teams[turn].guesses.push({ dist: dist, points: points, lat: pos.lat, lng: pos.lng, loc: actual.name });
   $('result').innerHTML = '📍 ' + dist.toFixed(1) + ' km entfernt → <b>+' + points + ' Punkte</b>';
   $('guessBtn').disabled = true;
   guessLocked = false;
@@ -254,17 +287,25 @@ function submitGuess() {
 
 function endRound() {
   if (guessMarker) { map.removeLayer(guessMarker); guessMarker = null; }
-  actualMarker = L.marker([actual.lat, actual.lng], { icon: L.divIcon({ className: '', html: '<div style="font-size:26px">⭐</div>', iconSize: [26, 26] }) }).addTo(map);
-  teams.forEach(t => {
+  const bounds = [];
+  teams.forEach((t, i) => {
     const g = t.guesses[t.guesses.length - 1];
-    if (g) roundLines.push(L.polyline([[g.lat, g.lng], [actual.lat, actual.lng]], { color: t.color, weight: 2, dashArray: '6 6' }).addTo(map));
+    const actual = roundLocs[i];
+    actualMarkers.push(L.marker([actual.lat, actual.lng], { icon: L.divIcon({ className: '', html: '<div style="font-size:28px;color:#2ecc71;text-shadow:0 0 3px #fff,0 0 3px #fff">⚑</div>', iconSize: [28, 28], iconAnchor: [6, 26] }) }).addTo(map));
+    if (g) {
+      L.marker([g.lat, g.lng], { icon: L.divIcon({ className: '', html: '<div style="font-size:28px;color:#e74c3c;text-shadow:0 0 3px #fff,0 0 3px #fff">⚑</div>', iconSize: [28, 28], iconAnchor: [6, 26] }) }).addTo(map);
+      roundLines.push(L.polyline([[g.lat, g.lng], [actual.lat, actual.lng]], { color: '#ffffff', weight: 7 }).addTo(map));
+      roundLines.push(L.polyline([[g.lat, g.lng], [actual.lat, actual.lng]], { color: t.color, weight: 4 }).addTo(map));
+      bounds.push([g.lat, g.lng]);
+    }
+    bounds.push([actual.lat, actual.lng]);
   });
-  map.fitBounds(L.latLngBounds([[actual.lat, actual.lng], ...teams.map(t => [t.guesses[t.guesses.length - 1].lat, t.guesses[t.guesses.length - 1].lng])]).pad(0.3));
-  $('roundTitle').textContent = 'Runde ' + round + ' – Ergebnis: ' + actual.name;
-  let html = '<tr><th>Team</th><th>Entfernung</th><th>Punkte</th><th>Gesamt</th></tr>';
-  teams.forEach(t => {
+  if (bounds.length) map.fitBounds(L.latLngBounds(bounds).pad(0.3));
+  $('roundTitle').innerHTML = 'Runde ' + round + ' – Ergebnisse <span style="font-size:13px;color:#aaa;font-weight:normal">(⚑ rot = Schätzung, ⚑ grün = wirklicher Ort)</span>';
+  let html = '<tr><th>Team</th><th>Ort</th><th>Entfernung</th><th>Punkte</th><th>Gesamt</th></tr>';
+  teams.forEach((t, i) => {
     const g = t.guesses[t.guesses.length - 1];
-    html += '<tr><td><span class="dot" style="background:' + t.color + '"></span>' + t.name + '</td><td>' + g.dist.toFixed(0) + ' km</td><td>+' + g.points + '</td><td><b>' + t.score + '</b></td></tr>';
+    html += '<tr><td><span class="dot" style="background:' + t.color + '"></span>' + t.name + '</td><td>' + roundLocs[i].name + '</td><td>' + g.dist.toFixed(0) + ' km</td><td>+' + g.points + '</td><td><b>' + t.score + '</b></td></tr>';
   });
   $('roundTable').innerHTML = html;
   $('nextRoundBtn').textContent = round >= roundsTotal ? 'Zum Endergebnis' : 'Nächste Runde';
@@ -299,6 +340,13 @@ document.addEventListener('keydown', e => {
 $('teamCount').addEventListener('change', buildTeamInputs);
 $('startBtn').addEventListener('click', startGame);
 $('guessBtn').addEventListener('click', submitGuess);
+$('skipBtn').addEventListener('click', () => {
+  if (guessLocked) return;
+  roundLocs[turn] = drawLocation();
+  $('result').textContent = '🔄 Neuer Ort geladen…';
+  updateTurn();
+  $('result').textContent = '';
+});
 $('nextRoundBtn').addEventListener('click', nextRound);
 $('restartBtn').addEventListener('click', () => location.reload());
 buildTeamInputs();
