@@ -21,8 +21,11 @@
 
   #game { display: flex; height: 100vh; }
   #left { width: 46%; display: flex; flex-direction: column; padding: 10px; gap: 10px; }
-  #sv { flex: 1; border-radius: 10px; overflow: hidden; border: 2px solid #333; }
+  #sv { flex: 1; border-radius: 10px; overflow: hidden; border: 2px solid #333; position: relative; }
   #sv iframe { width: 100%; height: 100%; border: 0; }
+  #sv.fullscreen { position: fixed; inset: 0; z-index: 2000; border-radius: 0; border: none; }
+  #fsBtn { position: absolute; top: 8px; right: 8px; z-index: 2100; padding: 8px 12px; background: rgba(0,0,0,0.65); color: #fff; font-size: 14px; border-radius: 8px; }
+  #sv.fullscreen #fsBtn { top: 14px; right: 14px; }
   #panel { background: #16213e; border-radius: 10px; padding: 12px 14px; }
   #roundInfo { font-size: 14px; color: #ffd700; margin-bottom: 6px; }
   #turnInfo { font-size: 16px; margin-bottom: 8px; }
@@ -68,7 +71,7 @@
 
 <div id="game" class="hidden">
   <div id="left">
-    <div id="sv"><iframe id="svFrame" allowfullscreen></iframe></div>
+    <div id="sv"><iframe id="svFrame" allowfullscreen></iframe><button id="fsBtn" title="Vollbild">⛶ Vollbild</button></div>
     <div id="panel">
       <div id="roundInfo"></div>
       <div id="turnInfo"></div>
@@ -285,6 +288,14 @@ function renderChips() {
   ).join('');
 }
 
+$('fsBtn').addEventListener('click', () => {
+  const sv = $('sv');
+  sv.classList.toggle('fullscreen');
+  $('fsBtn').textContent = sv.classList.contains('fullscreen') ? '✕ Schließen' : '⛶ Vollbild';
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !$('guessBtn').disabled && !$('game').classList.contains('hidden')) submitGuess();
+});
 $('teamCount').addEventListener('change', buildTeamInputs);
 $('startBtn').addEventListener('click', startGame);
 $('guessBtn').addEventListener('click', submitGuess);
