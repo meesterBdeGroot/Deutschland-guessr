@@ -245,7 +245,7 @@ function nextRound() {
   roundLocs = teams.map(() => drawLocation());
   turn = 0;
   guessLocked = false;
-  clearRoundMarkers();
+  if (guessMarker) { map.removeLayer(guessMarker); guessMarker = null; }
   $('roundOverlay').classList.add('hidden');
   $('roundInfo').textContent = 'Runde ' + round + ' von ' + roundsTotal;
   $('result').textContent = '';
